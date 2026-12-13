@@ -1,5 +1,13 @@
-import { isFsoSlot, parseTimeToMinutes, slotWindow } from "./dashboardUtils";
+import { isFsoSlot } from "./dashboardUtils";
 import type { RoomKey } from "./dashboardTypes";
+import {
+  buildFloatingParticipantGroups,
+  canCoverFrontRoom,
+  floatingParticipantName,
+  getFloatingOutings,
+  getFloatingRoomPresence,
+  isFloatingStaffOffsite,
+} from "../../lib/floatingCoverage";
 
 export type FloatingCellVariant = "normal" | "empty" | "offsite" | "notAttending";
 
@@ -9,159 +17,41 @@ export type FloatingCellState = {
   showFso: boolean;
   staffId: string | null;
   staffPerson: any | null;
+  detail: string | null;
+  offsiteLabel: string | null;
+  needsCover: boolean;
 };
 
 type FloatingDisplayContext = {
   participantGroups: Record<RoomKey, string[]>;
+  participantsById: Map<string, any>;
   attendingSet: Set<string>;
-  roomNotAttending: Record<RoomKey, boolean>;
   activeOutings: any[];
+  workingSet: Set<string> | null;
+  trainingSet: Set<string>;
 };
-
-const ROOM_PARTICIPANT_NAMES: Record<RoomKey, string[]> = {
-  frontRoom: ["Paul", "Jessica", "Naveed", "Tiffany", "Sumera", "Jacob"],
-  scotty: ["Scott"],
-  twins: ["Zara", "Zoya"],
-};
-
-function getOutingWindowMinutes(outing: any): { start: number | null; end: number | null } {
-  const start = parseTimeToMinutes(outing?.startTime);
-  const end = parseTimeToMinutes(outing?.endTime);
-  if (start == null || end == null || end <= start) {
-    return { start: null, end: null };
-  }
-  return { start, end };
-}
-
-function timesOverlap(
-  firstStart: number | null,
-  firstEnd: number | null,
-  secondStart: number | null,
-  secondEnd: number | null,
-): boolean {
-  if (firstStart == null || firstEnd == null) return false;
-  if (secondStart == null || secondEnd == null) return false;
-  return firstStart < secondEnd && secondStart < firstEnd;
-}
-
-function getOutingIdsForSlot(
-  slot: any,
-  outings: any[],
-  key: "staffIds" | "participantIds",
-): Set<string> {
-  const ids = new Set<string>();
-  const window = slotWindow(slot);
-
-  (outings || []).forEach((outing) => {
-    const outingWindow = getOutingWindowMinutes(outing);
-
-    // If no valid outing time is entered, treat it as all-day offsite.
-    const overlaps =
-      outingWindow.start == null || outingWindow.end == null
-        ? true
-        : timesOverlap(window.start, window.end, outingWindow.start, outingWindow.end);
-
-    if (!overlaps) return;
-
-    ((outing?.[key] ?? []) as any[]).forEach((id) => ids.add(String(id)));
-  });
-
-  return ids;
-}
-
-function buildParticipantGroups(participantsById: Map<string, any>): Record<RoomKey, string[]> {
-  const idByName = new Map<string, string>();
-
-  participantsById.forEach((participant, id) => {
-    const name = String(participant?.name || "").trim().toLowerCase();
-    if (name) idByName.set(name, String(id));
-  });
-
-  const pick = (names: string[]) =>
-    names
-      .map((name) => idByName.get(name.trim().toLowerCase()))
-      .filter(Boolean) as string[];
-
-  return {
-    frontRoom: pick(ROOM_PARTICIPANT_NAMES.frontRoom),
-    scotty: pick(ROOM_PARTICIPANT_NAMES.scotty),
-    twins: pick(ROOM_PARTICIPANT_NAMES.twins),
-  };
-}
 
 export function buildFloatingDisplayContext({
   participantsById,
   attendingParticipants,
   activeOutings = [],
+  workingStaff,
+  trainingStaffToday = [],
 }: {
   participantsById: Map<string, any>;
   attendingParticipants: any[];
   activeOutings?: any[];
+  workingStaff?: any[];
+  trainingStaffToday?: any[];
 }): FloatingDisplayContext {
-  const participantGroups = buildParticipantGroups(participantsById);
-  const attendingSet = new Set<string>((attendingParticipants || []).map(String));
-
-  const roomNotAttending = (Object.keys(participantGroups) as RoomKey[]).reduce(
-    (result, room) => {
-      const ids = participantGroups[room] || [];
-      result[room] = ids.length > 0 && ids.every((id) => !attendingSet.has(String(id)));
-      return result;
-    },
-    {} as Record<RoomKey, boolean>,
-  );
-
   return {
-    participantGroups,
-    attendingSet,
-    roomNotAttending,
-    activeOutings: activeOutings || [],
+    participantGroups: buildFloatingParticipantGroups(participantsById),
+    participantsById,
+    attendingSet: new Set<string>((attendingParticipants || []).map(String)),
+    activeOutings: getFloatingOutings(activeOutings),
+    trainingSet: new Set(trainingStaffToday.map(String)),
+    workingSet: workingStaff ? new Set(workingStaff.map(String)) : null,
   };
-}
-
-function isRoomOffsiteForSlot(
-  room: RoomKey,
-  slot: any,
-  context: FloatingDisplayContext,
-): boolean {
-  const ids = context.participantGroups[room] || [];
-  if (!ids.length) return false;
-
-  const attendingRoomIds = ids.filter((id) => context.attendingSet.has(String(id)));
-  if (!attendingRoomIds.length) return false;
-
-  const outingParticipantIds = getOutingIdsForSlot(
-    slot,
-    context.activeOutings,
-    "participantIds",
-  );
-  const offsiteCount = attendingRoomIds.filter((id) =>
-    outingParticipantIds.has(String(id)),
-  ).length;
-  const onsiteCount = attendingRoomIds.length - offsiteCount;
-
-  return offsiteCount > 0 && onsiteCount === 0;
-}
-
-function isStaffOffsiteForSlot(
-  slot: any,
-  staffId: string | null,
-  context: FloatingDisplayContext,
-): boolean {
-  if (!staffId) return false;
-  return getOutingIdsForSlot(slot, context.activeOutings, "staffIds").has(String(staffId));
-}
-
-function slotHasOuting(slot: any, activeOutings: any[]): boolean {
-  const window = slotWindow(slot);
-
-  return (activeOutings || []).some((outing) => {
-    const outingWindow = getOutingWindowMinutes(outing);
-
-    // If no valid outing time is entered, treat it as all-day offsite.
-    if (outingWindow.start == null || outingWindow.end == null) return true;
-
-    return timesOverlap(window.start, window.end, outingWindow.start, outingWindow.end);
-  });
 }
 
 export function resolveFloatingCellState({
@@ -177,58 +67,43 @@ export function resolveFloatingCellState({
   staffById: Map<string, any>;
   context: FloatingDisplayContext;
 }): FloatingCellState {
-  const fso = room === "twins" && isFsoSlot(slot);
-
-  if (isRoomOffsiteForSlot(room, slot, context)) {
-    return {
-      label: "On Outing (Offsite)",
-      variant: "offsite",
-      showFso: false,
-      staffId: null,
-      staffPerson: null,
-    };
+  const presence = getFloatingRoomPresence(
+    context.participantGroups[room], context.attendingSet, slot, context.activeOutings,
+  );
+  const empty = {
+    showFso: false, staffId: null, staffPerson: null, detail: null, needsCover: false, offsiteLabel: null,
+  };
+  if (presence.allOffsite) {
+    return { ...empty, label: "On Outing (Offsite)", variant: "offsite" };
+  }
+  if (presence.notAttending) {
+    return { ...empty, label: "Not attending", variant: "notAttending" };
   }
 
-  if (context.roomNotAttending[room]) {
-    return {
-      label: "Not attending",
-      variant: "notAttending",
-      showFso: false,
-      staffId: null,
-      staffPerson: null,
-    };
-  }
-
-  const staffId = row?.[room] ? String(row[room]) : null;
-
-  if (staffId && isStaffOffsiteForSlot(slot, staffId, context)) {
-    return {
-      label: "On Outing (Offsite)",
-      variant: "offsite",
-      showFso: false,
-      staffId: null,
-      staffPerson: null,
-    };
-  }
-
-  const staffPerson = staffId ? staffById.get(staffId) : null;
-  const name = staffPerson?.name ? String(staffPerson.name) : "—";
-
-  if (name === "—" && slotHasOuting(slot, context.activeOutings)) {
-    return {
-      label: "On Outing (Offsite)",
-      variant: "offsite",
-      showFso: false,
-      staffId: null,
-      staffPerson: null,
-    };
-  }
+  const rawStaffId = row?.[room] ? String(row[room]) : null;
+  const person = rawStaffId && !rawStaffId.startsWith("__") &&
+    !isFloatingStaffOffsite(slot, rawStaffId, context.activeOutings)
+      ? staffById.get(rawStaffId) : null;
+  const usedInAnotherRoom = room === "frontRoom" && (["scotty", "twins"] as const).some((other) =>
+    String(row?.[other] || "") === rawStaffId &&
+    getFloatingRoomPresence(context.participantGroups[other], context.attendingSet, slot, context.activeOutings)
+      .requiresCoverage);
+  const staffPerson = person?.name && !context.trainingSet.has(rawStaffId!) && (!context.workingSet || context.workingSet.has(rawStaffId!)) &&
+    (room !== "frontRoom" || canCoverFrontRoom(person)) && !usedInAnotherRoom ? person : null;
+  const needsCover = presence.requiresCoverage && !staffPerson;
+  const isPartialFrontRoom = room === "frontRoom" && presence.offsiteIds.length > 0 &&
+    presence.onsiteIds.length > 0;
+  const names = (ids: string[]) => ids.map((id) => floatingParticipantName(id, context.participantsById));
+  const remainingNames = isPartialFrontRoom ? names(presence.onsiteIds) : [];
 
   return {
-    label: name,
-    variant: name === "—" ? "empty" : "normal",
-    showFso: fso && name !== "—",
-    staffId,
+    label: staffPerson ? String(staffPerson.name) : needsCover ? "Needs cover" : "—",
+    variant: staffPerson ? "normal" : "empty",
+    showFso: room === "twins" && isFsoSlot(slot) && !!staffPerson,
+    staffId: staffPerson ? rawStaffId : null,
     staffPerson,
+    detail: remainingNames.length ? `Staying: ${remainingNames.join(", ")}` : null,
+    needsCover,
+    offsiteLabel: isPartialFrontRoom ? names(presence.offsiteIds).join(", ") : null,
   };
 }

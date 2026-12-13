@@ -23,7 +23,16 @@ import {
 import { useNotifications } from '@/hooks/notifications';
 import { useIsAdmin } from '@/hooks/access-control';
 import SaveExit from '@/components/SaveExit';
-import { resolveOutingTiming } from '@/lib/outingSlots';
+import FloatingSplitCell from '@/components/FloatingSplitCell';
+import {
+  buildFloatingParticipantGroups,
+  getFloatingOutings,
+  getFloatingRoomPresence,
+  findFrontRoomCoverageGaps,
+  fillFrontRoomCoverageGaps,
+  floatingParticipantName,
+  isFloatingStaffOffsite,
+} from '@/lib/floatingCoverage';
 
 type ID = string;
 type ColKey = 'frontRoom' | 'scotty' | 'twins';
@@ -427,145 +436,8 @@ function LegendParticipantPill({
   );
 }
 
-function parseTimeToMinutes(time?: string | null): number | null {
-  if (!time) return null;
-  let t = String(time).trim().toLowerCase();
-
-  // If passed something like "11:00-12:00", take the first part.
-  if (t.includes('-')) t = t.split('-')[0].trim();
-
-  // Normalize common separators/spaces, e.g. "11.30 pm" -> "11:30pm"
-  t = t.replace(/\s+/g, '');
-  t = t.replace(/\./g, ':');
-
-  // Accept:
-  //  - "11" / "1pm" / "11am"
-  //  - "11:00" / "11:00pm"
-  //  - "11:30" / "11:30pm"
-  let m = t.match(/^(‏?\d{1,2})(?::(\d{2}))?(am|pm)?$/);
-  if (!m) return null;
-
-  let hour = parseInt(m[1].replace(/^\u200f/, ''), 10);
-  let minute = m[2] ? parseInt(m[2], 10) : 0;
-  const suffix = m[3];
-
-  if (Number.isNaN(hour) || Number.isNaN(minute)) return null;
-  if (minute < 0 || minute > 59) return null;
-
-  // If suffix missing, assume afternoon for early hours (matches existing intent).
-  if (suffix === 'am') {
-    if (hour === 12) hour = 0;
-  } else if (suffix === 'pm') {
-    if (hour !== 12) hour += 12;
-  } else {
-    // no suffix
-    if (hour <= 6) hour += 12;
-  }
-
-  if (hour < 0 || hour > 23) return null;
-  return hour * 60 + minute;
-}
-
-function getSlotWindowMinutes(slot: any): { start: number | null; end: number | null } {
-  if (!slot) return { start: null, end: null };
-
-  const start =
-    parseTimeToMinutes(slot.startTime) ||
-    (slot.displayTime ? parseTimeToMinutes(slot.displayTime.split('-')[0]) : null);
-
-  const end =
-    parseTimeToMinutes(slot.endTime) ||
-    (slot.displayTime && slot.displayTime.includes('-')
-      ? parseTimeToMinutes(slot.displayTime.split('-')[1])
-      : null);
-
-  return { start, end };
-}
-
-function getOutingWindowMinutes(outingGroup: any): {
-  start: number | null;
-  end: number | null;
-} {
-  if (!outingGroup) return { start: null, end: null };
-  const start = parseTimeToMinutes(outingGroup.startTime);
-  const end = parseTimeToMinutes(outingGroup.endTime);
-  if (start == null || end == null) {
-    return { start: null, end: null };
-  }
-  if (end <= start) {
-    return { start: null, end: null };
-  }
-  return { start, end };
-}
-
-function timesOverlap(
-  s1: number | null,
-  e1: number | null,
-  s2: number | null,
-  e2: number | null,
-): boolean {
-  if (s1 == null || e1 == null) return false;
-  if (s2 == null || e2 == null) return false;
-  return s1 < e2 && s2 < e1;
-}
-
-function normalizeOutingInput(outingInput: any): any[] {
-  if (Array.isArray(outingInput)) return outingInput.filter(Boolean);
-  return outingInput ? [outingInput] : [];
-}
-
-function outingHasTimedWindow(outingGroup: any): boolean {
-  return (
-    !!outingGroup &&
-    typeof outingGroup.startTime === 'string' &&
-    outingGroup.startTime.trim().length > 0 &&
-    typeof outingGroup.endTime === 'string' &&
-    outingGroup.endTime.trim().length > 0
-  );
-}
-
-function getOutingIdsForSlot(
-  slot: any,
-  outingInput: any,
-  key: 'staffIds' | 'participantIds',
-): Set<string> {
-  const ids = new Set<string>();
-  const slotWindow = getSlotWindowMinutes(slot);
-
-  normalizeOutingInput(outingInput).forEach((outingGroup) => {
-    const outingWindow = getOutingWindowMinutes(outingGroup);
-
-    // If no valid time window, treat as all-day offsite.
-    const windowOverlaps =
-      outingWindow.start == null || outingWindow.end == null
-        ? true
-        : timesOverlap(
-            slotWindow.start,
-            slotWindow.end,
-            outingWindow.start,
-            outingWindow.end,
-          );
-
-    if (!windowOverlaps) return;
-
-    ((outingGroup?.[key] ?? []) as (string | number)[]).forEach((id) =>
-      ids.add(String(id)),
-    );
-  });
-
-  return ids;
-}
-
-// For a given slot + staff, is that staff member offsite (on outing) at that time?
-function isStaffOffsiteForSlot(slot: any, staffId: ID, outingInput: any): boolean {
-  if (!staffId) return false;
-  return getOutingIdsForSlot(slot, outingInput, 'staffIds').has(String(staffId));
-}
-
-// For a given slot + room, is that room's participant group on outing at that time?
-
-// NOTE: Room offsite logic is evaluated inside FloatingScreen (needs current participant groups + attending IDs).
-
+// Shared outing windows also power the dashboard and printout.
+const isStaffOffsiteForSlot = isFloatingStaffOffsite;
 
 function buildAutoAssignments(
   working: any[],
@@ -712,12 +584,15 @@ function FloatingScreenInner() {
   const {
     staff = [],
     workingStaff = [],
+    trainingStaffToday = [],
     floatingAssignments = {},
     outingGroups = [],
     outingGroup = null,
     updateSchedule,
     selectedDate,
+    date: scheduleDate,
     attendingParticipants = [],
+    participants: scheduleParticipants = [],
     timeSlots: scheduleTimeSlots = [],
   } = useSchedule() as any;
 
@@ -837,21 +712,10 @@ function FloatingScreenInner() {
     [workingStaff],
   );
 
-  const outingGroupsForLogic = useMemo(() => {
-    const groups = Array.isArray(outingGroups)
-      ? outingGroups
-      : outingGroup
-        ? [outingGroup]
-        : [];
-
-    return groups
-      .map((group: any) => resolveOutingTiming(group, groups))
-      .filter((group: any) => {
-        const staffCount = group?.staffIds?.length ?? 0;
-        const participantCount = group?.participantIds?.length ?? 0;
-        return staffCount > 0 || participantCount > 0;
-      });
-  }, [outingGroups, outingGroup]);
+  const outingGroupsForLogic = useMemo(
+    () => getFloatingOutings(outingGroups, outingGroup),
+    [outingGroups, outingGroup],
+  );
 
   const outingStaffSet = useMemo(
     () =>
@@ -862,6 +726,8 @@ function FloatingScreenInner() {
       ),
     [outingGroupsForLogic],
   );
+
+  const trainingSet = useMemo(() => new Set<string>(trainingStaffToday.map(String)), [trainingStaffToday]);
 
   // 🔹 Only real onsite Dream Team staff – exclude "Everyone"
   const onsiteWorking = useMemo(
@@ -875,22 +741,12 @@ function FloatingScreenInner() {
         if (isEveryone(s)) return false;
 
         // Must be in the working staff list
-        if (!workingSet.has(id)) return false;
+        if (!workingSet.has(id) || trainingSet.has(id)) return false;
 
-        // Staff are fully offsite only when they are in an outing with NO specific time window.
-        // Timed outing staff remain in the general pool, then slot-level logic removes them
-        // only during their outing window.
-        const isAllDayOutingStaff = outingGroupsForLogic.some(
-          (group: any) => !outingHasTimedWindow(group) &&
-            ((group?.staffIds ?? []) as (string | number)[])
-              .map((raw) => String(raw))
-              .includes(id),
-        );
-
-        return !isAllDayOutingStaff;
+        return true;
       });
     },
-    [staff, workingSet, outingGroupsForLogic],
+    [staff, workingSet, trainingSet],
   );
 
   const sortedWorking = useMemo(
@@ -940,118 +796,49 @@ useEffect(() => {
   };
 }, []);
 
-const participantIdByName = useMemo(() => {
-  const map = new Map<string, string>();
-  const source = (participantsDb && participantsDb.length)
-    ? participantsDb.map((p: any) => ({
-        name: String(p?.name || ''),
-        id: String(p?.legacy_id ?? p?.id ?? ''),
-      }))
-    : (PARTICIPANTS as any[]);
-  (source || []).forEach((p: any) => {
-    const name = String(p?.name || '').trim().toLowerCase();
-    const id = String(p?.id ?? '').trim();
-    if (name && id) map.set(name, id);
-  });
-  return map;
-}, [participantsDb]);
+const participantsById = useMemo(() => {
+  const source = scheduleParticipants.length ? scheduleParticipants
+    : participantsDb.length ? participantsDb.map((p: any) => ({
+      ...p, id: String(p.legacy_id ?? p.id),
+    })) : PARTICIPANTS;
+  return new Map<string, any>(source.map((p: any) => [String(p.id), p]));
+}, [scheduleParticipants, participantsDb]);
 
-const participantGroups = useMemo(() => {
-  const pick = (names: string[]) =>
-    names
-      .map((n) => participantIdByName.get(n.trim().toLowerCase()) || null)
-      .filter(Boolean) as string[];
-
-  return {
-    frontRoom: pick(['Paul', 'Jessica', 'Naveed', 'Tiffany', 'Sumera', 'Jacob']),
-    scotty: pick(['Scott']),
-    twins: pick(['Zara', 'Zoya']),
-  } as Record<ColKey, string[]>;
-}, [participantIdByName]);
+const participantGroups = useMemo(
+  () => buildFloatingParticipantGroups(participantsById),
+  [participantsById],
+);
 
 const getGroupIds = useCallback(
   (col: ColKey): string[] => participantGroups[col] || [],
   [participantGroups],
 );
 
-const isRoomOffsiteForSlot = useCallback((col: ColKey, slot: any): boolean => {
-  const groupIds = getGroupIds(col);
-  if (!groupIds.length) return false;
-
-  const attendingGroup = groupIds.filter((id) =>
-    participantsAttendingSet.has(String(id)),
-  );
-  if (!attendingGroup.length) return false;
-
-  const outingIds = getOutingIdsForSlot(slot, outingGroupsForLogic, 'participantIds');
-
-  const offsiteCount = attendingGroup.filter((id) => outingIds.has(String(id))).length;
-  const onsiteCount = attendingGroup.length - offsiteCount;
-
-  // A room is only considered offsite if *all attending participants in that room* are offsite.
-  return offsiteCount > 0 && onsiteCount === 0;
-}, [getGroupIds, outingGroupsForLogic, participantsAttendingSet]);
-
-
-
-
-const roomNotAttending = useMemo(
-  () => ({
-    frontRoom: (() => {
-      const ids = getGroupIds('frontRoom');
-      return ids.length ? ids.every((id) => !participantsAttendingSet.has(String(id))) : false;
-    })(),
-    scotty: (() => {
-      const ids = getGroupIds('scotty');
-      return ids.length ? ids.every((id) => !participantsAttendingSet.has(String(id))) : false;
-    })(),
-    twins: (() => {
-      const ids = getGroupIds('twins');
-      return ids.length ? ids.every((id) => !participantsAttendingSet.has(String(id))) : false;
-    })(),
-  }),
-  [getGroupIds, participantsAttendingSet],
+const roomPresenceForSlot = useCallback((col: ColKey, slot: any) =>
+  getFloatingRoomPresence(getGroupIds(col), participantsAttendingSet, slot, outingGroupsForLogic),
+  [getGroupIds, outingGroupsForLogic, participantsAttendingSet],
 );
 
+const isRoomOffsiteForSlot = useCallback((col: ColKey, slot: any): boolean =>
+  roomPresenceForSlot(col, slot).allOffsite, [roomPresenceForSlot]);
 
+const roomNotAttending = useMemo(() => ({
+  frontRoom: roomPresenceForSlot('frontRoom', null).notAttending,
+  scotty: roomPresenceForSlot('scotty', null).notAttending,
+  twins: roomPresenceForSlot('twins', null).notAttending,
+}), [roomPresenceForSlot]);
 
 type RoomDirective = { active: boolean; forcedId?: string | null };
 
-const roomCountsForSlot = useCallback((col: ColKey, slot: any): { attending: number; offsite: number; onsite: number } => {
-  const groupIds = getGroupIds(col);
-  if (!groupIds.length) return { attending: 0, offsite: 0, onsite: 0 };
-
-  const attendingGroup = groupIds.filter((id) => participantsAttendingSet.has(String(id)));
-  if (!attendingGroup.length) return { attending: 0, offsite: 0, onsite: 0 };
-
-  const outingIds = getOutingIdsForSlot(slot, outingGroupsForLogic, 'participantIds');
-
-  const offsiteCount = attendingGroup.filter((id) => outingIds.has(String(id))).length;
-  const onsiteCount = attendingGroup.length - offsiteCount;
-
-  return { attending: attendingGroup.length, offsite: offsiteCount, onsite: onsiteCount };
-}, [getGroupIds, outingGroupsForLogic, participantsAttendingSet]);
-
 const getRoomDirective = useCallback((col: ColKey, slot: any): RoomDirective => {
-  // Not attending: no supervision required
-  if (roomNotAttending[col]) return { active: false, forcedId: null };
-
-  // Offsite: no supervision required (and don't consume staff during auto-assign)
-  if (isRoomOffsiteForSlot(col, slot)) return { active: false, forcedId: '__OFFSITE__' };
-
-  // Front Room operational rule:
-  // - Needs supervision if onsite participants >= 3
-  // - If onsite < 3, Front Room merges into main group (no dedicated floater required)
-  if (col === 'frontRoom') {
-    const counts = roomCountsForSlot('frontRoom', slot);
-    if (counts.attending === 0) return { active: false, forcedId: null };
-    return { active: counts.onsite >= 3, forcedId: null };
-  }
-
-  // Scotty + Twins require supervision whenever at least one participant is onsite & attending.
-  const counts = roomCountsForSlot(col, slot);
-  return { active: counts.onsite > 0, forcedId: null };
-}, [isRoomOffsiteForSlot, roomCountsForSlot, roomNotAttending]);
+  const presence = roomPresenceForSlot(col, slot);
+  // Every participant remaining onsite needs coverage, including a single
+  // Front Room participant. A partial outing never closes the whole room.
+  return {
+    active: presence.requiresCoverage,
+    forcedId: presence.allOffsite ? '__OFFSITE__' : null,
+  };
+}, [roomPresenceForSlot]);
 
 
   const [validationAttempted, setValidationAttempted] = useState(false);
@@ -1068,7 +855,7 @@ const getRoomDirective = useCallback((col: ColKey, slot: any): RoomDirective => 
       ROOM_KEYS.forEach((room) => {
         // Only validate cells that are genuinely active and visible for this slot.
         // Hidden stale values can remain behind an Outing (offsite), Not attending,
-        // or merged Front Room cell and must not be treated as duplicates.
+        // or inactive room cell and must not be treated as duplicates.
         const directive = getRoomDirective(room, slot);
         if (!directive.active) return;
 
@@ -1118,8 +905,39 @@ const getRoomDirective = useCallback((col: ColKey, slot: any): RoomDirective => 
     return keys;
   }, [floatingConflicts]);
 
+  const frontRoomCoverageOptions = useMemo(() => ({
+    assignments: floatingAssignments || {},
+    timeSlots: TIME_SLOTS,
+    staff: onsiteWorking,
+    participantGroups,
+    attending: participantsAttendingSet,
+    outings: outingGroupsForLogic,
+  }), [floatingAssignments, TIME_SLOTS, onsiteWorking, participantGroups,
+    participantsAttendingSet, outingGroupsForLogic]);
+
+  const frontRoomGaps = useMemo(
+    () => findFrontRoomCoverageGaps(frontRoomCoverageOptions),
+    [frontRoomCoverageOptions],
+  );
+  const frontRoomGapSlots = useMemo(() => new Set(frontRoomGaps.map((gap) => gap.slotId)), [frontRoomGaps]);
+
+  const handleFillFrontRoomGaps = () => {
+    if (readOnly || !updateSchedule) return;
+    const result = fillFrontRoomCoverageGaps(frontRoomCoverageOptions,
+      (person, slot) => !isAntoinette(person) || isAfter2PM(slot));
+    if (result.filled) updateSchedule({ floatingAssignments: result.assignments });
+    push?.(result.unfilled
+      ? `${result.filled} Front Room slots filled. ${result.unfilled} still need cover; no eligible onsite staff are available for those slots.`
+      : `${result.filled} Front Room slots filled. Review the assignments, then Save & Exit.`, 'floating');
+  };
+
   const validateBeforeSave = () => {
     setValidationAttempted(true);
+    if (frontRoomGaps.length) {
+      const first = frontRoomGaps[0];
+      push?.(`Changes not saved: Front Room needs onsite staff at ${first.slot.displayTime || first.slotId}. Assign cover for the participants staying behind.`, 'floating');
+      return false;
+    }
     if (floatingConflicts.length === 0) return true;
 
     const first = floatingConflicts[0];
@@ -1141,7 +959,7 @@ const getRoomDirective = useCallback((col: ColKey, slot: any): RoomDirective => 
 
     const active = ASSIGN_ORDER.filter((col) => directives[col]?.active);
 
-    // If no rooms require coverage (e.g., Front Room merged / everyone offsite), return empty list.
+    // If every room is empty or offsite, no staff are required here.
     return active;
   }, [getRoomDirective]);
 
@@ -1182,7 +1000,7 @@ const hasRestrictedMikaelaAssignment = useMemo(() => {
 useEffect(() => {
   // Clean previously saved restricted assignments for Mikaela while preserving
   // all Scotty and ordinary Twins rotations.
-  if (!hasRestrictedMikaelaAssignment || !updateSchedule) return;
+  if (readOnly || !hasRestrictedMikaelaAssignment || !updateSchedule) return;
 
   let removedFrontRoom = false;
   let removedTwinsFso = false;
@@ -1223,6 +1041,8 @@ useEffect(() => {
 }, [
   floatingAssignments,
   hasRestrictedMikaelaAssignment,
+  TIME_SLOTS,
+  readOnly,
   mikaelaStaffIds,
   push,
   updateSchedule,
@@ -1238,7 +1058,7 @@ const hasAnyFloatingAssignment = useMemo(() => {
 const autoBuildDateRef = useRef<string | null>(null);
 
 useEffect(() => {
-  const scheduleKey = String(selectedDate || 'current');
+  const scheduleKey = String(selectedDate || scheduleDate || 'current');
 
   // Once a schedule already has any valid floating assignment, regard it as
   // configured. Previously this checked Front Room only, which repeatedly rebuilt
@@ -1250,6 +1070,7 @@ useEffect(() => {
 
   if (
     autoBuildDateRef.current === scheduleKey ||
+    readOnly ||
     !participantsDbReady ||
     !onsiteWorking.length ||
     !TIME_SLOTS.length ||
@@ -1278,7 +1099,9 @@ useEffect(() => {
   forcedAssignmentForSlotRoom,
   push,
   selectedDate,
+  scheduleDate,
   participantsDbReady,
+  readOnly,
 ]);
 
   const handleShuffle = () => {
@@ -1304,8 +1127,9 @@ useEffect(() => {
     const staffParam = filterStaffId || 'ALL';
     let dateParam = '';
 
-    if (selectedDate) {
-      const d = new Date(selectedDate);
+    const printDate = selectedDate || scheduleDate;
+    if (printDate) {
+      const d = new Date(printDate);
       if (!isNaN(d.getTime())) {
         dateParam = d.toISOString().slice(0, 10); // YYYY-MM-DD
       }
@@ -1381,7 +1205,7 @@ useEffect(() => {
           </Text>
           <Text style={{ color: '#64748b', marginBottom: 12 }}>
             Tap a cell to assign a staff member. Twins FSO slots require a
-            female staff.
+            female staff. Front Room needs a floater whenever anyone remains onsite.
           </Text>
 
           <View
@@ -1458,8 +1282,31 @@ useEffect(() => {
             )}
           </View>
 
+          {frontRoomGaps.length > 0 && (
+            <View style={{ padding: 12, marginBottom: 12, borderRadius: 10,
+              borderWidth: 1, borderColor: validationAttempted ? '#DC2626' : '#D97706', backgroundColor: '#FFFBEB' }}>
+              <Text style={{ color: '#92400E', fontWeight: '700' }}>
+                Front Room needs cover in {frontRoomGaps.length} {frontRoomGaps.length === 1 ? 'slot' : 'slots'}.
+              </Text>
+              <Text style={{ color: '#92400E', marginTop: 4 }}>
+                Assign an available staff member for everyone staying onsite. Pink and green halves show a partial outing.
+              </Text>
+              {!readOnly && (
+                <TouchableOpacity onPress={handleFillFrontRoomGaps} style={{ alignSelf: 'flex-start', marginTop: 10,
+                  paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, backgroundColor: '#0F766E' }}>
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Fill Front Room gaps</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
+          {isMobileWeb && <Text style={{ color: '#64748B', fontSize: 12, marginBottom: 6 }}>Swipe across to see all rooms.</Text>}
+          <ScrollView horizontal showsHorizontalScrollIndicator={isMobileWeb}
+            style={{ flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1 }}>
           <View
             style={{
+              flex: 1,
+              minWidth: isMobileWeb ? 700 : undefined,
               borderWidth: 1,
               borderColor: '#e5e7eb',
               borderRadius: 14,
@@ -1503,6 +1350,10 @@ useEffect(() => {
               let sc = '';
               let tw = '';
 
+              const frontPresence = roomPresenceForSlot('frontRoom', slot);
+              const partialFront = frontPresence.offsiteIds.length > 0 && frontPresence.onsiteIds.length > 0;
+              const nameList = (ids: string[]) => ids.map((id) => floatingParticipantName(id, participantsById)).join(', ');
+              const frontNeedsCover = frontRoomGapSlots.has(slotId);
               const fso = isFSOTwinsSlot(slot);
               const isFrontOffsite = isRoomOffsiteForSlot('frontRoom', slot);
               const isScottyOffsite = isRoomOffsiteForSlot('scotty', slot);
@@ -1573,6 +1424,8 @@ useEffect(() => {
                       isFrontNotAttending
                         ? { opacity: 0.7, backgroundColor: '#e5e7eb' }
                         : null,
+                      frontNeedsCover
+                        ? { borderWidth: 2, borderColor: '#D97706', backgroundColor: '#FFFBEB' } : null,
                       validationAttempted && conflictingCells.has(conflictCellKey(slotId, 'frontRoom'))
                         ? { borderWidth: 3, borderColor: '#DC2626', backgroundColor: '#FEE2E2' }
                         : null,
@@ -1582,10 +1435,15 @@ useEffect(() => {
                         ? 'Outing (offsite)'
                         : isFrontNotAttending
                         ? 'Not attending'
+                        : frontNeedsCover
+                        ? 'Needs cover'
                         : !filterStaffId
                         ? fr || 'Tap to assign'
                         : fr
                     }
+                    offsiteLabel={partialFront ? nameList(frontPresence.offsiteIds) : undefined}
+                    onsiteLabel={partialFront ? `Staying: ${nameList(frontPresence.onsiteIds)}` : undefined}
+                    needsCover={frontNeedsCover}
                     gender={
                       isFrontOffsite || isFrontNotAttending ? undefined : frStaff?.gender
                     }
@@ -1674,6 +1532,7 @@ useEffect(() => {
               );
             })}
           </View>
+          </ScrollView>
 
           {/* Shuffle button */}
           <View style={{ marginTop: 12, alignItems: 'flex-end' }}>
@@ -2080,9 +1939,22 @@ type CellProps = {
   style?: any;
   gender?: string;
   fsoTag?: boolean;
+  offsiteLabel?: string;
+  onsiteLabel?: string;
+  needsCover?: boolean;
 };
 
-function CellButton({ label, onPress, style, gender, fsoTag }: CellProps) {
+function CellButton({ label, onPress, style, gender, fsoTag, offsiteLabel, onsiteLabel, needsCover }: CellProps) {
+  if (offsiteLabel && onsiteLabel) {
+    return (
+      <TouchableOpacity onPress={onPress} activeOpacity={0.85}
+        style={[{ borderLeftWidth: 1, borderLeftColor: '#E5E7EB' }, style]}>
+        <FloatingSplitCell offsiteLabel={offsiteLabel} onsiteLabel={onsiteLabel} needsCover={needsCover}>
+          <Text style={{ color: needsCover ? '#B45309' : '#0F172A', fontWeight: '700', fontSize: 13 }}>{label}</Text>
+        </FloatingSplitCell>
+      </TouchableOpacity>
+    );
+  }
   const lower = label.toLowerCase();
   const isEmpty = lower.startsWith('tap to assign');
 

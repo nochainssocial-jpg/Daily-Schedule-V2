@@ -1,5 +1,6 @@
 import { FLOATING_TIME_SLOTS } from '@/constants/data';
 import { resolveOutingTiming } from '@/lib/outingSlots';
+import { FLOATING_ROOM_PARTICIPANT_NAMES, getFloatingRoomPresence } from '@/lib/floatingCoverage';
 import { supabase } from '@/lib/supabase';
 import {
   HOUSE_ID,
@@ -160,11 +161,7 @@ type MutableRow = Omit<
 
 const ROOMS: FloatingRoomKey[] = ['frontRoom', 'scotty', 'twins'];
 const EXCLUDED_NAMES = new Set(['everyone', 'audit', 'zara', 'zoya']);
-const PARTICIPANT_ROOM_NAMES: Record<FloatingRoomKey, string[]> = {
-  frontRoom: ['Paul', 'Jessica', 'Naveed', 'Tiffany', 'Sumera', 'Jacob'],
-  scotty: ['Scott'],
-  twins: ['Zara', 'Zoya'],
-};
+const PARTICIPANT_ROOM_NAMES = FLOATING_ROOM_PARTICIPANT_NAMES;
 
 function safeArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? value.filter(Boolean) as T[] : [];
@@ -426,21 +423,13 @@ function activeRoomsForSlot(
 ): { activeRooms: FloatingRoomKey[]; offsiteParticipantCount: number } {
   const attending = new Set(snapshot.attendingParticipants.map(String));
   const groups = participantIdsByRoom(snapshot);
-  const offsite = outingIdsForSlot(slot, outings, 'participantIds');
   const activeRooms: FloatingRoomKey[] = [];
   let offsiteParticipantCount = 0;
 
   ROOMS.forEach((room) => {
-    const attendingGroup = groups[room].filter((id) => attending.has(String(id)));
-    const offsiteCount = attendingGroup.filter((id) => offsite.has(String(id))).length;
-    const onsiteCount = attendingGroup.length - offsiteCount;
-    offsiteParticipantCount += offsiteCount;
-
-    if (room === 'frontRoom') {
-      if (onsiteCount >= 3) activeRooms.push(room);
-      return;
-    }
-    if (onsiteCount > 0) activeRooms.push(room);
+    const presence = getFloatingRoomPresence(groups[room], attending, slot, outings);
+    offsiteParticipantCount += presence.offsiteIds.length;
+    if (presence.requiresCoverage) activeRooms.push(room);
   });
 
   return { activeRooms, offsiteParticipantCount };

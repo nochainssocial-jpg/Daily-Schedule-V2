@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import FloatingSplitCell from "../FloatingSplitCell";
 import { Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ROOM_KEYS, ROOM_LABELS } from "./dashboardTheme";
@@ -18,6 +19,8 @@ export function FloatingAssignmentsPanel({
   participantsById,
   attendingParticipants,
   activeOutings = [],
+  workingStaff,
+  trainingStaffToday,
   tick,
   currentMinutes,
 }: {
@@ -27,6 +30,8 @@ export function FloatingAssignmentsPanel({
   participantsById: Map<string, any>;
   attendingParticipants: any[];
   activeOutings?: any[];
+  workingStaff?: any[];
+  trainingStaffToday?: any[];
   tick: number;
   currentMinutes?: number;
 }) {
@@ -36,8 +41,10 @@ export function FloatingAssignmentsPanel({
         participantsById,
         attendingParticipants,
         activeOutings,
+        workingStaff,
+        trainingStaffToday,
       }),
-    [participantsById, attendingParticipants, activeOutings],
+    [participantsById, attendingParticipants, activeOutings, workingStaff, trainingStaffToday],
   );
 
   return (
@@ -95,11 +102,24 @@ export function FloatingAssignmentsPanel({
                 const isNotAttending = cell.variant === "notAttending";
                 const isEmpty = cell.variant === "empty";
 
+                if (cell.offsiteLabel && cell.detail) {
+                  return (
+                    <View key={room} style={[styles.floatCellBox, { paddingHorizontal: 0, paddingVertical: 0 }]}>
+                      <FloatingSplitCell compact offsiteLabel={cell.offsiteLabel} onsiteLabel={cell.detail} needsCover={cell.needsCover}>
+                        <Text style={[styles.floatNameText, { color: cell.needsCover ? "#B45309" : "#0F172A" }]}>
+                          {cell.label}
+                        </Text>
+                      </FloatingSplitCell>
+                    </View>
+                  );
+                }
+
                 return (
                   <View
                     key={room}
                     style={[
                       styles.floatCellBox,
+                      cell.needsCover ? { backgroundColor: "#FEF3C7" } : null,
                       isOffsite
                         ? { backgroundColor: "#FEE2E2", opacity: 0.78 }
                         : null,
@@ -111,9 +131,10 @@ export function FloatingAssignmentsPanel({
                     <Text
                       style={[
                         isEmpty ? styles.floatEmptyText : styles.floatNameText,
+                        cell.needsCover ? { color: "#B45309", fontWeight: "700" } : null,
                         isOffsite ? { color: "#991B1B" } : null,
                         isNotAttending ? { color: "#6B7280" } : null,
-                        current && !isOffsite && !isNotAttending ? styles.currentText : null,
+                        current && !isOffsite && !isNotAttending && !cell.needsCover ? styles.currentText : null,
                       ]}
                     >
                       {cell.label}

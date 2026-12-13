@@ -4,32 +4,17 @@ import React, { useEffect, useMemo } from 'react';
 import { ScrollView, View, Text, Platform } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSchedule } from '@/hooks/schedule-store';
-
-function slotLabel(slot: any): string {
-  if (!slot) return '';
-  const raw =
-    slot.displayTime ||
-    (slot.startTime && slot.endTime ? `${slot.startTime} - ${slot.endTime}` : '');
-  return String(raw).replace(/\s/g, '').toLowerCase();
-}
-
-function isFSOTwinsSlot(slot?: any): boolean {
-  const label = slotLabel(slot);
-  if (!label) return false;
-  return (
-    label === '11:00am-11:30am' ||
-    label === '11:00-11:30' ||
-    label === '1:00pm-1:30pm' ||
-    label === '13:00-13:30'
-  );
-}
+import FloatingSplitCell from '@/components/FloatingSplitCell';
+import { getFloatingOutings } from '@/lib/floatingCoverage';
+import { buildFloatingDisplayContext, resolveFloatingCellState } from '@/components/dashboard/floatingDisplayLogic';
 
 export default function PrintFloatingScreen() {
   const params = useLocalSearchParams<{ staff?: string; date?: string }>();
   const filterStaffId =
     params.staff && params.staff !== 'ALL' ? String(params.staff) : null;
 
-  const { staff = [], floatingAssignments = {}, selectedDate, timeSlots: scheduleTimeSlots = [] } =
+  const { staff = [], participants = [], workingStaff = [], trainingStaffToday = [], attendingParticipants = [], outingGroups = [], outingGroup = null,
+    floatingAssignments = {}, selectedDate, date: scheduleDate, timeSlots: scheduleTimeSlots = [] } =
     useSchedule() as any;
 
   const timeSlots = withEarlyFloatingSlot(scheduleTimeSlots.length ? scheduleTimeSlots : TIME_SLOTS);
@@ -41,6 +26,16 @@ export default function PrintFloatingScreen() {
     });
     return m;
   }, [staff]);
+
+  const staffMap = useMemo(() => new Map<string, any>(
+    (staff || []).map((person: any) => [String(person.id), person])), [staff]);
+  const displayContext = useMemo(() => buildFloatingDisplayContext({
+    participantsById: new Map<string, any>(participants.map((person: any) => [String(person.id), person])),
+    attendingParticipants,
+    workingStaff,
+    trainingStaffToday,
+    activeOutings: getFloatingOutings(outingGroups, outingGroup),
+  }), [participants, attendingParticipants, outingGroups, outingGroup, workingStaff, trainingStaffToday]);
 
   const selectedStaffName = useMemo(() => {
     if (!filterStaffId) return 'Everyone';
@@ -59,8 +54,9 @@ export default function PrintFloatingScreen() {
         });
       }
     }
-    if (selectedDate) {
-      const d = new Date(selectedDate);
+    const printDate = selectedDate || scheduleDate;
+    if (printDate) {
+      const d = new Date(printDate);
       if (!isNaN(d.getTime())) {
         return d.toLocaleDateString('en-AU', {
           weekday: 'short',
@@ -71,7 +67,7 @@ export default function PrintFloatingScreen() {
       }
     }
     return '';
-  }, [params.date, selectedDate]);
+  }, [params.date, selectedDate, scheduleDate]);
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -159,26 +155,10 @@ export default function PrintFloatingScreen() {
             const slotId = String(slot.id ?? idx);
             const row = getRow(slotId);
 
-            const frStaff = row.frontRoom ? staffById[row.frontRoom] : undefined;
-            const scStaff = row.scotty ? staffById[row.scotty] : undefined;
-            const twStaff = row.twins ? staffById[row.twins] : undefined;
-
-            let fr = '';
-            let sc = '';
-            let tw = '';
-
-            const fso = isFSOTwinsSlot(slot);
-
-            if (!filterStaffId) {
-              fr = frStaff?.name ?? '';
-              sc = scStaff?.name ?? '';
-              tw = twStaff?.name ?? '';
-            } else {
-              const matchId = filterStaffId;
-              if (frStaff && frStaff.id === matchId) fr = frStaff.name ?? '';
-              if (scStaff && scStaff.id === matchId) sc = scStaff.name ?? '';
-              if (twStaff && twStaff.id === matchId) tw = twStaff.name ?? '';
-            }
+            const cells = (['frontRoom', 'scotty', 'twins'] as const).map((room) => ({
+              room,
+              ...resolveFloatingCellState({ room, slot, row, staffById: staffMap, context: displayContext }),
+            }));
 
             const baseRowStyle =
               idx % 2 === 0
@@ -221,21 +201,26 @@ export default function PrintFloatingScreen() {
                   </Text>
                 </View>
 
-                {/* Front Room */}
-                <CellView style={{ flex: 1 }} label={fr} />
-
-                {/* Scotty */}
-                <CellView style={{ flex: 1 }} label={sc} />
-
-                {/* Twins */}
-                <CellView
-                  style={[
+                {cells.map((cell) => {
+                  const label = !filterStaffId || cell.variant !== 'normal' || cell.staffId === filterStaffId
+                    ? cell.label : '';
+                  if (cell.offsiteLabel && cell.detail) {
+                    return (
+                      <View key={cell.room} style={{ flex: 1, borderLeftWidth: 1, borderLeftColor: '#E5E7EB' }}>
+                        <FloatingSplitCell offsiteLabel={cell.offsiteLabel} onsiteLabel={cell.detail} needsCover={cell.needsCover}>
+                          <Text style={{ color: cell.needsCover ? '#B45309' : '#0F172A', fontWeight: '700', fontSize: 13 }}>{label}</Text>
+                        </FloatingSplitCell>
+                      </View>
+                    );
+                  }
+                  return <CellView key={cell.room} style={[
                     { flex: 1 },
-                    fso ? { backgroundColor: '#fef2f2' } : null,
-                  ]}
-                  label={tw}
-                  fsoTag={fso}
-                />
+                    cell.showFso ? { backgroundColor: '#FEF2F2' } : null,
+                    cell.variant === 'offsite' ? { backgroundColor: '#FCE7EB' } : null,
+                    cell.variant === 'notAttending' ? { backgroundColor: '#E5E7EB' } : null,
+                    cell.needsCover ? { backgroundColor: '#FEF3C7' } : null,
+                  ]} label={label} fsoTag={cell.showFso && !!label} />;
+                })}
               </View>
             );
           })}

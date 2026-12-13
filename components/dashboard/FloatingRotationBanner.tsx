@@ -1,4 +1,5 @@
 import React, { memo, useMemo } from "react";
+import FloatingSplitCell from "../FloatingSplitCell";
 import { Image, Text, View } from "react-native";
 import type { ImageSourcePropType } from "react-native";
 import { DASHBOARD_OPERATIONAL_TIMES, ROOM_KEYS, ROOM_LABELS } from "./dashboardTheme";
@@ -21,6 +22,9 @@ type FloatingBannerAssignment = {
   photoSource: ImageSourcePropType | null;
   initials: string;
   variant: FloatingCellVariant;
+  offsiteLabel: string | null;
+  detail: string | null;
+  needsCover: boolean;
 };
 
 type FloatingBannerSlot = {
@@ -39,6 +43,8 @@ type Props = {
   participantsById: Map<string, any>;
   attendingParticipants: any[];
   activeOutings?: any[];
+  workingStaff?: any[];
+  trainingStaffToday?: any[];
 };
 
 const ROTATION_PREVIEW_BEFORE_MINUTES = 3;
@@ -129,6 +135,9 @@ function buildSlotAssignments({
           : null,
       initials: staffInitials(staffName),
       variant: cell.variant,
+      offsiteLabel: cell.offsiteLabel,
+      detail: cell.detail,
+      needsCover: cell.needsCover,
     };
   });
 
@@ -142,10 +151,22 @@ function buildSlotAssignments({
 }
 
 const FloatingStaffCard = memo(function FloatingStaffCard({ item }: { item: FloatingBannerAssignment }) {
+  if (item.offsiteLabel && item.detail) {
+    return (
+      <View style={[styles.floatingBannerStaffCard, { padding: 0, overflow: "hidden", flex: 2, flexGrow: 2 }]}>
+        <FloatingSplitCell compact offsiteLabel={item.offsiteLabel} onsiteLabel={item.detail} needsCover={item.needsCover}>
+          <Text style={{ color: item.needsCover ? "#B45309" : "#0F172A", fontWeight: "800", fontSize: 12 }}>
+            {item.roomLabel}: {item.staffName}
+          </Text>
+        </FloatingSplitCell>
+      </View>
+    );
+  }
   return (
     <View
       style={[
         styles.floatingBannerStaffCard,
+        item.needsCover ? { backgroundColor: "#FEF3C7" } : null,
         item.variant === "offsite" ? styles.floatingBannerStaffCardOffsite : null,
         item.variant === "notAttending"
           ? styles.floatingBannerStaffCardNotAttending
@@ -175,6 +196,7 @@ const FloatingStaffCard = memo(function FloatingStaffCard({ item }: { item: Floa
         <Text
           style={[
             styles.floatingBannerStaffName,
+            item.needsCover ? { color: "#B45309" } : null,
             item.variant === "offsite" ? styles.floatingBannerStaffNameOffsite : null,
             item.variant === "notAttending"
               ? styles.floatingBannerStaffNameNotAttending
@@ -251,6 +273,8 @@ export function FloatingRotationBanner({
   participantsById,
   attendingParticipants,
   activeOutings = [],
+  workingStaff,
+  trainingStaffToday,
 }: Props) {
   const displayContext = useMemo(
     () =>
@@ -258,8 +282,10 @@ export function FloatingRotationBanner({
         participantsById,
         attendingParticipants,
         activeOutings,
+        workingStaff,
+        trainingStaffToday,
       }),
-    [participantsById, attendingParticipants, activeOutings],
+    [participantsById, attendingParticipants, activeOutings, workingStaff, trainingStaffToday],
   );
 
   const slots = useMemo(() => {

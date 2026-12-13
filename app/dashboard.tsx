@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { buildFloatingParticipantGroups } from "@/lib/floatingCoverage";
 import { getOutingBySlot, resolveOutingTiming } from "@/lib/outingSlots";
 import { initScheduleForToday, refreshScheduleFromSupabase, useSchedule } from "@/hooks/schedule-store";
 import {
@@ -133,6 +134,7 @@ scheduleLoadError,
 staff = [],
 participants = [],
 workingStaff = [],
+trainingStaffToday = [],
 timeSlots = [],
 chores = [],
 checklistItems = [],
@@ -392,13 +394,13 @@ document.removeEventListener("visibilitychange", handleVisibilityChange);
 
 const staffById = useMemo(
 () =>
-new Map((staff || []).map((person: any) => [String(person.id), person])),
+new Map<string, any>((staff || []).map((person: any) => [String(person.id), person])),
 [staff],
 );
 
 const participantsById = useMemo(
 () =>
-new Map(
+new Map<string, any>(
 (participants || []).map((person: any) => [String(person.id), person]),
 ),
 [participants],
@@ -510,7 +512,7 @@ safetyTransportParticipantIds,
 
 const teamAssignmentRows = useMemo(() => {
 const byStaff = new Map<string, string[]>();
-const workingSet = new Set((workingStaff || []).map(String));
+const workingSet = new Set<string>((workingStaff || []).map(String));
 
 // Always include every member of today's Dream Team, even when a participant
 // has not yet been allocated to them. This keeps the dashboard headcount aligned
@@ -700,8 +702,13 @@ const displayTimeSlots = useMemo(
 );
 
 const hasFloatingAssignments = useMemo(
-() => hasAssignedFloatingStaff(floatingAssignments),
-[floatingAssignments],
+() => {
+  if (hasAssignedFloatingStaff(floatingAssignments)) return true;
+  const attending = new Set((attendingParticipants || []).map(String));
+  return Object.values(buildFloatingParticipantGroups(participantsById))
+    .some((ids) => ids.some((id) => attending.has(id)));
+},
+[floatingAssignments, participantsById, attendingParticipants],
 );
 const showFloatingPanel = floatingIsOperational && hasFloatingAssignments;
 
@@ -1144,7 +1151,9 @@ return (
   staffById={staffById}
   participantsById={participantsById}
   attendingParticipants={attendingParticipants}
-  activeOutings={visibleOutings}
+  activeOutings={activeOutings}
+  workingStaff={workingStaff}
+  trainingStaffToday={trainingStaffToday}
   tick={tick}
   currentMinutes={currentMinutes}
 />
@@ -1300,7 +1309,9 @@ return (
           staffById={staffById}
           participantsById={participantsById}
           attendingParticipants={attendingParticipants}
-          activeOutings={visibleOutings}
+          activeOutings={activeOutings}
+          workingStaff={workingStaff}
+          trainingStaffToday={trainingStaffToday}
           currentMinutes={currentMinutes}
         />
       ) : null}
