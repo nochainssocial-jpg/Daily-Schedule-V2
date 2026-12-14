@@ -1,6 +1,6 @@
 import type { ImageSourcePropType } from "react-native";
 
-export type StaffPhotoKey = "Anita" | "Antoinette" | "Antonia" | "Bruno" | "Charbel" | "Charlie" | "Chelsea" | "Claudette" | "Crystal" | "Dalida" | "Eliana" | "Gabriel" | "George" | "Gilda" | "Isabella" | "Jamie" | "Jessica" | "Juliet" | "Liana" | "Liya" | "Maray" | "Mary-Lourdes" | "Mary" | "Merna" | "Michelle" | "Mikaela" | "Miraye" | "Natalie" | "Peter" | "Princess" | "Readium" | "Rebecca" | "Tayla" | "Tema" | "Theresia" | "Violet" | "William";
+export type StaffPhotoKey = "Anita" | "Antoinette" | "Antonia" | "Bruno" | "Charbel" | "Charlie" | "Chelsea" | "Claudette" | "Crystal" | "Dalida" | "Eliana" | "Gabriel" | "George" | "George - A" | "Gilda" | "Isabella" | "Jamie" | "Jessica" | "Juliet" | "Liana" | "Liya" | "Maray" | "Mary-Lourdes" | "Mary" | "Merna" | "Michelle" | "Mikaela" | "Miraye" | "Natalie" | "Peter" | "Princess" | "Readium" | "Rebecca" | "Tayla" | "Tema" | "Theresia" | "Violet" | "William";
 
 export const STAFF_PHOTO_ASSETS: Partial<Record<StaffPhotoKey, ImageSourcePropType>> = {
   "Anita": require("../../assets/images/staff/Anita.png"),
@@ -13,7 +13,6 @@ export const STAFF_PHOTO_ASSETS: Partial<Record<StaffPhotoKey, ImageSourcePropTy
   "Claudette": require("../../assets/images/staff/Claudette.png"),
   "Crystal": require("../../assets/images/staff/Crystal.png"),
   "Dalida": require("../../assets/images/staff/Dalida.png"),
-  "Eliana": require("../../assets/images/staff/Eliana.png"),
   "Gabriel": require("../../assets/images/staff/Gabriel.png"),
   "George": require("../../assets/images/staff/George.png"),
   "George - A": require("../../assets/images/staff/George - A.png"),
@@ -35,10 +34,7 @@ export const STAFF_PHOTO_ASSETS: Partial<Record<StaffPhotoKey, ImageSourcePropTy
   "Peter": require("../../assets/images/staff/Peter.png"),
   "Princess": require("../../assets/images/staff/Princess.png"),
   "Readium": require("../../assets/images/staff/Readium.png"),
-  "Rebecca": require("../../assets/images/staff/Rebecca.png"),
-  "Tayla": require("../../assets/images/staff/Tayla.png"),
   "Tema": require("../../assets/images/staff/Tema.png"),
   "Theresia": require("../../assets/images/staff/Theresia.png"),
   "Violet": require("../../assets/images/staff/Violet.png"),
-  "William": require("../../assets/images/staff/William.png"),
 };
