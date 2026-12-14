@@ -3,7 +3,7 @@ import { resolveOutingTiming } from './outingSlots';
 export type FloatingRoomKey = 'frontRoom' | 'scotty' | 'twins';
 
 export const FLOATING_ROOM_PARTICIPANT_NAMES: Record<FloatingRoomKey, string[]> = {
-  frontRoom: ['Paul', 'Jessica', 'Naveed', 'Tiffany', 'Sumera', 'Jacob'],
+  frontRoom: ['Paul', 'Jessica', 'Naveed', 'Tiffany', 'Sumera', 'Jacob', 'William'],
   scotty: ['Scott'],
   twins: ['Zara', 'Zoya'],
 };

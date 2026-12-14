@@ -26,6 +26,7 @@ import SaveExit from '@/components/SaveExit';
 import FloatingSplitCell from '@/components/FloatingSplitCell';
 import {
   buildFloatingParticipantGroups,
+  FLOATING_ROOM_PARTICIPANT_NAMES,
   getFloatingOutings,
   getFloatingRoomPresence,
   findFrontRoomCoverageGaps,
@@ -1657,14 +1658,11 @@ useEffect(() => {
                     alignItems: 'center',
                   }}
                 >
-                  {[
-                    { name: 'Paul', female: false },
-                    { name: 'Jessica', female: true },
-                    { name: 'Naveed', female: false },
-                    { name: 'Tiffany', female: true },
-                    { name: 'Sumera', female: true },
-                    { name: 'Jacob', female: false },
-                  ].map((p) => {
+                  {FLOATING_ROOM_PARTICIPANT_NAMES.frontRoom.map((name) => {
+                    const p: LegendPerson = {
+                      name,
+                      female: ['Jessica', 'Tiffany', 'Sumera'].includes(name),
+                    };
                     const nameKey = `name:${String(p.name).toLowerCase()}`;
                     const rating = ratingMap[nameKey];
                     return (

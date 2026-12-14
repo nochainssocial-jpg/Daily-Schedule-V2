@@ -255,3 +255,58 @@ test('a trainee cannot count as the participant’s sole Front Room supervisor',
   assert.equal(resolved.needsCover, true);
   assert.equal(resolved.staffId, null);
 });
+
+test('William staying behind after the other Front Room participants leave requires cover', () => {
+  const williamId = 'participant-william';
+  const people = new Map([...participants, [williamId, { id: williamId, name: 'William' }]]);
+  const participantGroups = coverage.buildFloatingParticipantGroups(people);
+  const allAttending = new Set([...groups.frontRoom, williamId]);
+  const outings = [{ ...outing, participantIds: groups.frontRoom }];
+  const presence = coverage.getFloatingRoomPresence(participantGroups.frontRoom, allAttending, slot, outings);
+  assert.deepEqual(presence.onsiteIds, [williamId]);
+  assert.equal(presence.requiresCoverage, true);
+  assert.equal(presence.allOffsite, false);
+
+  const context = display.buildFloatingDisplayContext({
+    participantsById: people, attendingParticipants: [...allAttending], activeOutings: outings,
+  });
+  const missing = display.resolveFloatingCellState({
+    room: 'frontRoom', slot, row: { frontRoom: '__OFFSITE__' }, staffById, context,
+  });
+  assert.equal(missing.label, 'Needs cover');
+  assert.equal(missing.detail, 'Staying: William');
+  assert.match(missing.offsiteLabel, /Tiffany/);
+
+  const input = options({ s1: { frontRoom: '__OFFSITE__' } }, {
+    participantGroups, attending: allAttending, outings,
+  });
+  assert.equal(coverage.findFrontRoomCoverageGaps(input).length, 1);
+  const filled = coverage.fillFrontRoomCoverageGaps(input);
+  assert.equal(filled.filled, 1);
+  assert.equal(filled.unfilled, 0);
+  assert.equal(coverage.findFrontRoomCoverageGaps({ ...input, assignments: filled.assignments }).length, 0);
+});
+
+test('William is counted individually when out, when everyone is out, and when absent', () => {
+  const williamId = 'participant-william';
+  const people = new Map([...participants, [williamId, { id: williamId, name: 'William' }]]);
+  const roomIds = coverage.buildFloatingParticipantGroups(people).frontRoom;
+  const allAttending = new Set([...groups.frontRoom, williamId]);
+  const williamOut = coverage.getFloatingRoomPresence(roomIds, allAttending, slot, [
+    { ...outing, participantIds: [williamId] },
+  ]);
+  assert.deepEqual(williamOut.offsiteIds, [williamId]);
+  assert.equal(williamOut.onsiteIds.length, 6);
+  assert.equal(williamOut.requiresCoverage, true);
+
+  const allOut = coverage.getFloatingRoomPresence(roomIds, allAttending, slot, [
+    { ...outing, participantIds: [...allAttending] },
+  ]);
+  assert.equal(allOut.allOffsite, true);
+  assert.equal(allOut.requiresCoverage, false);
+  const absent = coverage.getFloatingRoomPresence(roomIds, new Set(groups.frontRoom), slot, [
+    { ...outing, participantIds: groups.frontRoom },
+  ]);
+  assert.equal(absent.allOffsite, true);
+  assert.equal(absent.onsiteIds.length, 0);
+});
