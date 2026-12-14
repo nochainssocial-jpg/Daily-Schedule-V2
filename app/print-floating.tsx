@@ -181,7 +181,8 @@ export default function PrintFloatingScreen() {
                 {/* Time cell */}
                 <View
                   style={{
-                    flex: 1.1,
+                    width: '26.829268%',
+                    minWidth: 0,
                     paddingVertical: 10,
                     paddingHorizontal: 10,
                     borderRightWidth: 1,
@@ -206,15 +207,15 @@ export default function PrintFloatingScreen() {
                     ? cell.label : '';
                   if (cell.offsiteLabel && cell.detail) {
                     return (
-                      <View key={cell.room} style={{ flex: 1, borderLeftWidth: 1, borderLeftColor: '#E5E7EB' }}>
-                        <FloatingSplitCell offsiteLabel={cell.offsiteLabel} onsiteLabel={cell.detail} needsCover={cell.needsCover}>
+                      <View key={cell.room} style={{ width: '24.390244%', minWidth: 0, borderLeftWidth: 1, borderLeftColor: '#E5E7EB' }}>
+                        <FloatingSplitCell onsiteLabel={cell.detail} needsCover={cell.needsCover}>
                           <Text style={{ color: cell.needsCover ? '#B45309' : '#0F172A', fontWeight: '700', fontSize: 13 }}>{label}</Text>
                         </FloatingSplitCell>
                       </View>
                     );
                   }
                   return <CellView key={cell.room} style={[
-                    { flex: 1 },
+                    { width: '24.390244%', minWidth: 0 },
                     cell.showFso ? { backgroundColor: '#FEF2F2' } : null,
                     cell.variant === 'offsite' ? { backgroundColor: '#FCE7EB' } : null,
                     cell.variant === 'notAttending' ? { backgroundColor: '#E5E7EB' } : null,
@@ -234,7 +235,8 @@ function HeaderCell({ label, flex = 1 }: { label: string; flex?: number }) {
   return (
     <View
       style={{
-        flex,
+        width: `${flex / 4.1 * 100}%` as `${number}%`,
+        minWidth: 0,
         paddingVertical: 10,
         paddingHorizontal: 10,
         borderRightWidth: 1,
@@ -278,6 +280,7 @@ function CellView({
           position: 'relative',
         },
         style,
+        { flex: undefined, width: '24.390244%', minWidth: 0 },
       ]}
     >
       {isEmpty ? (

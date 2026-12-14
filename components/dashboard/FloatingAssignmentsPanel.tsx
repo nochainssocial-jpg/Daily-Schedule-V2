@@ -12,6 +12,13 @@ import {
 
 type RoomKey = "frontRoom" | "scotty" | "twins";
 
+const ROOM_COLUMN = { flex: undefined, width: '24.691358%' as const, minWidth: 0, paddingHorizontal: 10 };
+const TIME_COLUMN = { ...ROOM_COLUMN, width: '25.925926%' as const };
+const ROOM_CELL = { ...styles.floatCellBox, ...ROOM_COLUMN };
+const TIME_CELL = { ...styles.floatCellBox, ...styles.floatTimeCellBox, ...TIME_COLUMN };
+const ROOM_HEADER = { ...styles.floatCell, ...styles.floatHeaderText, ...ROOM_COLUMN };
+const TIME_HEADER = { ...styles.floatCell, ...styles.floatTimeCell, ...styles.floatHeaderText, ...TIME_COLUMN };
+
 export function FloatingAssignmentsPanel({
   displayTimeSlots,
   floatingAssignments,
@@ -62,9 +69,9 @@ export function FloatingAssignmentsPanel({
 
       <View style={[styles.floatingTable, styles.floatingTableCompact]}>
         <View style={[styles.floatRow, styles.floatHeaderRow]}>
-          <Text style={[styles.floatCell, styles.floatTimeCell, styles.floatHeaderText]}>Time</Text>
+          <Text style={TIME_HEADER}>Time</Text>
           {ROOM_KEYS.map((room) => (
-            <Text key={room} style={[styles.floatCell, styles.floatHeaderText]}>
+            <Text key={room} style={ROOM_HEADER}>
               {ROOM_LABELS[room]}
             </Text>
           ))}
@@ -82,9 +89,12 @@ export function FloatingAssignmentsPanel({
                 styles.floatRow,
                 index % 2 === 0 ? styles.rowEven : styles.rowOdd,
                 current && styles.currentFloatRow,
+                current && { borderLeftWidth: 0 },
               ]}
             >
-              <View style={[styles.floatCellBox, styles.floatTimeCellBox]}>
+              {current && <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0,
+                bottom: 0, width: 8, backgroundColor: '#10B981', zIndex: 1 }} />}
+              <View style={TIME_CELL}>
                 <Text style={[styles.floatTimeText, current && styles.currentText]}>{slotLabel(slot)}</Text>
                 {current && <Text style={styles.nowLabel}>NOW</Text>}
               </View>
@@ -104,8 +114,8 @@ export function FloatingAssignmentsPanel({
 
                 if (cell.offsiteLabel && cell.detail) {
                   return (
-                    <View key={room} style={[styles.floatCellBox, { paddingHorizontal: 0, paddingVertical: 0 }]}>
-                      <FloatingSplitCell compact offsiteLabel={cell.offsiteLabel} onsiteLabel={cell.detail} needsCover={cell.needsCover}>
+                    <View key={room} style={[ROOM_CELL, { paddingHorizontal: 0, paddingVertical: 0 }]}>
+                      <FloatingSplitCell compact onsiteLabel={cell.detail} needsCover={cell.needsCover}>
                         <Text style={[styles.floatNameText, { color: cell.needsCover ? "#B45309" : "#0F172A" }]}>
                           {cell.label}
                         </Text>
@@ -118,7 +128,7 @@ export function FloatingAssignmentsPanel({
                   <View
                     key={room}
                     style={[
-                      styles.floatCellBox,
+                      ROOM_CELL,
                       cell.needsCover ? { backgroundColor: "#FEF3C7" } : null,
                       isOffsite
                         ? { backgroundColor: "#FEE2E2", opacity: 0.78 }

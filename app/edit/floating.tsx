@@ -1395,7 +1395,8 @@ useEffect(() => {
                   {/* Time cell */}
                   <View
                     style={{
-                      flex: 1.1,
+                      width: '26.829268%',
+                      minWidth: 0,
                       paddingVertical: 10,
                       paddingHorizontal: 10,
                       borderRightWidth: 1,
@@ -1418,7 +1419,7 @@ useEffect(() => {
                   {/* Front Room */}
                   <CellButton
                     style={[
-                      { flex: 1 },
+                      { width: '24.390244%', minWidth: 0 },
                       isFrontOffsite
                         ? { opacity: 0.6, backgroundColor: '#fee2e2' }
                         : null,
@@ -1457,7 +1458,7 @@ useEffect(() => {
                   {/* Scotty */}
                   <CellButton
                     style={[
-                      { flex: 1 },
+                      { width: '24.390244%', minWidth: 0 },
                       isScottyOffsite
                         ? { opacity: 0.6, backgroundColor: '#fee2e2' }
                         : null,
@@ -1489,7 +1490,7 @@ useEffect(() => {
                   {/* Twins */}
                   <CellButton
                     style={[
-                      { flex: 1 },
+                      { width: '24.390244%', minWidth: 0 },
                       fso ? { backgroundColor: '#fef2f2' } : null,
                       isTwinsOffsite
                         ? { opacity: 0.6, backgroundColor: '#fee2e2' }
@@ -1911,7 +1912,8 @@ function HeaderCell({ label, flex = 1 }: { label: string; flex?: number }) {
   return (
     <View
       style={{
-        flex,
+        width: `${flex / 4.1 * 100}%` as `${number}%`,
+        minWidth: 0,
         paddingVertical: 10,
         paddingHorizontal: 10,
         borderRightWidth: 1,
@@ -1946,8 +1948,9 @@ function CellButton({ label, onPress, style, gender, fsoTag, offsiteLabel, onsit
   if (offsiteLabel && onsiteLabel) {
     return (
       <TouchableOpacity onPress={onPress} activeOpacity={0.85}
-        style={[{ borderLeftWidth: 1, borderLeftColor: '#E5E7EB' }, style]}>
-        <FloatingSplitCell offsiteLabel={offsiteLabel} onsiteLabel={onsiteLabel} needsCover={needsCover}>
+        style={[{ borderLeftWidth: 1, borderLeftColor: '#E5E7EB' }, style,
+          { flex: undefined, width: '24.390244%', minWidth: 0 }]}>
+        <FloatingSplitCell onsiteLabel={onsiteLabel} needsCover={needsCover}>
           <Text style={{ color: needsCover ? '#B45309' : '#0F172A', fontWeight: '700', fontSize: 13 }}>{label}</Text>
         </FloatingSplitCell>
       </TouchableOpacity>
@@ -1977,6 +1980,7 @@ function CellButton({ label, onPress, style, gender, fsoTag, offsiteLabel, onsit
           position: 'relative',
         },
         style,
+        { flex: undefined, width: '24.390244%', minWidth: 0 },
       ]}
     >
       {isEmpty ? (

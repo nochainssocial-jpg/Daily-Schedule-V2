@@ -153,10 +153,11 @@ function buildSlotAssignments({
 const FloatingStaffCard = memo(function FloatingStaffCard({ item }: { item: FloatingBannerAssignment }) {
   if (item.offsiteLabel && item.detail) {
     return (
-      <View style={[styles.floatingBannerStaffCard, { padding: 0, overflow: "hidden", flex: 2, flexGrow: 2 }]}>
-        <FloatingSplitCell compact offsiteLabel={item.offsiteLabel} onsiteLabel={item.detail} needsCover={item.needsCover}>
+      <View style={[styles.floatingBannerStaffCard, { padding: 0, overflow: "hidden", flex: 2, flexGrow: 2, flexDirection: "column", alignItems: "stretch", gap: 0 }]}>
+        <Text style={{ fontSize: 9, fontWeight: "700", color: "#64748B", paddingHorizontal: 7, paddingVertical: 2 }}>{item.roomLabel}</Text>
+        <FloatingSplitCell compact onsiteLabel={item.detail} needsCover={item.needsCover}>
           <Text style={{ color: item.needsCover ? "#B45309" : "#0F172A", fontWeight: "800", fontSize: 12 }}>
-            {item.roomLabel}: {item.staffName}
+            {item.staffName}
           </Text>
         </FloatingSplitCell>
       </View>
