@@ -66,12 +66,12 @@ export const STAFF: Staff[] = [
   { id: '23', name: 'Mikaela', phone: '+61452622144', color: '#FF6FB3', gender: 'female' },
   { id: '24', name: 'Natalie', phone: '+61401619414', color: '#FF6FB3', gender: 'female' },
   { id: '25', name: 'Princess', phone: '+61406496101', color: '#FF6FB3', gender: 'female' },
-  { id: '26', name: 'Rebecca', phone: '+61420526656', color: '#FF6FB3', gender: 'female' },
   { id: '27', name: 'Readium', phone: '+61426800430', color: '#FF6FB3', gender: 'female' },
   { id: '28', name: 'Temalesi', phone: '+61413347966', color: '#FF6FB3', gender: 'female' },
   { id: '29', name: 'Theresia', phone: '+61414396769', color: '#FF6FB3', gender: 'female' },
   { id: '30', name: 'Tsadkan (Liya)', phone: '+61404147070', color: '#FF6FB3', gender: 'female' },
   { id: '31', name: 'Violet', phone: '+61404391757', color: '#FF6FB3', gender: 'female' },
+  { id: '32', name: 'Zeina', phone: '+61403282616', color: '#FF6FB3', gender: 'female' },
 
 
   // Special system entries:
