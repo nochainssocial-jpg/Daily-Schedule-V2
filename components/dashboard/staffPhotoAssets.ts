@@ -16,6 +16,7 @@ export const STAFF_PHOTO_ASSETS: Partial<Record<StaffPhotoKey, ImageSourcePropTy
   "Eliana": require("../../assets/images/staff/Eliana.png"),
   "Gabriel": require("../../assets/images/staff/Gabriel.png"),
   "George": require("../../assets/images/staff/George.png"),
+  "George - A": require("../../assets/images/staff/George - A.png"),
   "Gilda": require("../../assets/images/staff/Gilda.png"),
   "Isabella": require("../../assets/images/staff/Isabella.png"),
   "Jamie": require("../../assets/images/staff/Jamie.png"),
