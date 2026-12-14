@@ -6,23 +6,26 @@ export default function FloatingSplitCell({
   onsiteLabel,
   needsCover = false,
   compact = false,
+  dense = false,
   children,
 }: {
   onsiteLabel: string;
   needsCover?: boolean;
   compact?: boolean;
+  dense?: boolean;
   children: React.ReactNode;
 }) {
+  const isDense = compact && dense;
   const participantNames = onsiteLabel.replace(/^Staying:\s*/i, '');
   const halfStyle = {
     flex: 1,
     minWidth: 0,
-    paddingVertical: compact ? 3 : 6,
+    paddingVertical: isDense ? 1 : compact ? 3 : 6,
     paddingHorizontal: compact ? 10 : 8,
     justifyContent: 'center' as const,
   };
   return (
-    <View testID="floating-split-cell" style={{ flex: 1, minHeight: compact ? 36 : 44,
+    <View testID="floating-split-cell" style={{ flex: 1, minHeight: isDense ? 28.8 : compact ? 36 : 44,
       minWidth: 0, flexDirection: 'row', alignSelf: 'stretch', overflow: 'hidden' }}>
       <View testID="floating-split-offsite" style={[halfStyle, { backgroundColor: '#FCE7EB', alignItems: 'center' }]}>
         <Text style={{ color: '#9F2444', fontSize: compact ? 12 : 13, fontWeight: '600', textAlign: 'center' }}>
@@ -36,7 +39,8 @@ export default function FloatingSplitCell({
       }]}>
         {children}
         <Text testID="floating-split-participants" style={{ color: needsCover ? '#92400E' : '#27685E',
-          fontSize: compact ? 11 : 12, marginTop: 2 }}>
+          fontSize: isDense ? 9.5 : compact ? 11 : 12,
+          lineHeight: isDense ? 10.5 : undefined, marginTop: isDense ? 1 : 2 }}>
           {participantNames}
         </Text>
       </View>
