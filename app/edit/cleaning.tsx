@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { useSchedule } from '@/hooks/schedule-store';
+import { refreshCleaningChores, useSchedule } from '@/hooks/schedule-store';
+import { cleaningAssignmentValue, cleaningStaffIds, toggleCleaningStaff } from '@/lib/cleaningAssignments';
 import { type Staff, type Chore } from '@/constants/data';
 import { useNotifications } from '@/hooks/notifications';
 import { useIsAdmin } from '@/hooks/access-control';
@@ -41,8 +42,15 @@ export default function CleaningEditScreen() {
     workingStaff,
     cleaningAssignments = {},
     cleaningBinsVariant = 0,
+    masterDataLoaded,
     updateSchedule,
   } = useSchedule() as any;
+
+  useEffect(() => {
+    void refreshCleaningChores().catch((error) => {
+      console.error('[cleaning] could not refresh tasks', error);
+    });
+  }, []);
 
   const { push } = useNotifications();
   const isAdmin = useIsAdmin();
@@ -63,6 +71,7 @@ export default function CleaningEditScreen() {
 
 
   const [activeChoreId, setActiveChoreId] = useState<string | null>(null);
+  const [draftStaffIds, setDraftStaffIds] = useState<string[]>([]);
   const activeChore = useMemo(
     () => chores.find((c) => String(c.id) === String(activeChoreId)) || null,
     [chores, activeChoreId],
@@ -113,14 +122,16 @@ export default function CleaningEditScreen() {
 
   // Remove assignments for staff who are no longer eligible for the day.
   useEffect(() => {
-    if (!cleaningAssignments) return;
+    if (!cleaningAssignments || !masterDataLoaded || !staff?.length) return;
 
     let changed = false;
-    const next: Record<string, string | undefined> = { ...cleaningAssignments };
+    const next = { ...cleaningAssignments };
 
-    Object.entries(cleaningAssignments).forEach(([choreId, staffId]) => {
-      if (staffId && !allowedStaffIds.has(String(staffId))) {
-        next[choreId] = undefined;
+    Object.entries(cleaningAssignments).forEach(([choreId, assignment]) => {
+      const assigned = cleaningStaffIds(assignment);
+      const retained = assigned.filter((staffId) => allowedStaffIds.has(staffId));
+      if (retained.length !== assigned.length) {
+        next[choreId] = cleaningAssignmentValue(retained);
         changed = true;
       }
     });
@@ -128,9 +139,13 @@ export default function CleaningEditScreen() {
     if (changed) {
       updateSchedule?.({ cleaningAssignments: next });
     }
-  }, [allowedStaffIds, cleaningAssignments, updateSchedule]);
+  }, [allowedStaffIds, cleaningAssignments, masterDataLoaded, staff, updateSchedule]);
 
-  const handleSelectStaff = (staffId: string | null) => {
+  const toggleStaff = (staffId: string) => {
+    setDraftStaffIds((current) => toggleCleaningStaff(current, staffId));
+  };
+
+  const saveSelection = () => {
     if (readOnly) {
       blockReadOnly();
       return;
@@ -141,13 +156,15 @@ export default function CleaningEditScreen() {
 
     const nextAssignments = {
       ...(cleaningAssignments || {}),
-      [String(activeChoreId)]: staffId || undefined,
+      [String(activeChoreId)]: cleaningAssignmentValue(
+        draftStaffIds.filter((id) => allowedStaffIds.has(id)),
+      ),
     };
 
     updateSchedule?.({ cleaningAssignments: nextAssignments });
 
     if (chore) {
-      if (staffId) {
+      if (nextAssignments[String(activeChoreId)]) {
         push(`Cleaning updated — ${chore.name}`, 'cleaning');
       } else {
         push(`Cleaning cleared — ${chore.name}`, 'cleaning');
@@ -257,11 +274,20 @@ export default function CleaningEditScreen() {
     }
 
     const staffIds = workingStaffList.map((s) => String(s.id));
-    const next: Record<string, string | undefined> = {};
+    const next: Record<string, string | string[] | null> = {};
+    let nextStaffIndex = 0;
 
-    chores.forEach((chore, index) => {
-      const staffId = staffIds[index % staffIds.length];
-      next[String(chore.id)] = staffId;
+    chores.forEach((chore) => {
+      const count = Math.min(
+        staffIds.length,
+        Math.max(1, cleaningStaffIds(cleaningAssignments[String(chore.id)]).length),
+      );
+      const assigned = Array.from({ length: count }, () => {
+        const staffId = staffIds[nextStaffIndex % staffIds.length];
+        nextStaffIndex += 1;
+        return staffId;
+      });
+      next[String(chore.id)] = cleaningAssignmentValue(assigned);
     });
 
     updateSchedule?.({ cleaningAssignments: next });
@@ -284,7 +310,7 @@ export default function CleaningEditScreen() {
         <View style={styles.card}>
           <Text style={styles.heading}>Cleaning Duties</Text>
           <Text style={styles.subheading}>
-            Tap a staff pill to update who is responsible for each task. The
+            Tap a staff pill to select up to two people for each task. The
             full Dream Team is available, including staff on outings. George
             and Charbel are always available.
           </Text>
@@ -307,15 +333,13 @@ export default function CleaningEditScreen() {
           >
             {chores.map((chore) => {
               const choreId = String(chore.id);
-              const assignedStaffId = (cleaningAssignments as any)[choreId];
-
-              const st =
-                (staff || []).find(
-                  (s: Staff) => String(s.id) === String(assignedStaffId),
-                ) || null;
-
-              const label = st ? st.name : 'Not assigned';
-              const isAssigned = !!st;
+              const assignedStaff = cleaningStaffIds(cleaningAssignments[choreId])
+                .map((staffId) => (staff || []).find(
+                  (s: Staff) => String(s.id) === staffId,
+                ))
+                .filter((member): member is Staff => !!member);
+              const label = assignedStaff.map((member) => member.name).join(' & ') || 'Not assigned';
+              const isAssigned = assignedStaff.length > 0;
 
               const isBins = isBinsChore(chore);
 
@@ -342,6 +366,7 @@ export default function CleaningEditScreen() {
                           blockReadOnly();
                           return;
                         }
+                        setDraftStaffIds(cleaningStaffIds(cleaningAssignments[choreId]));
                         setActiveChoreId(choreId);
                       }}
                       style={[styles.pill, isAssigned && styles.pillAssigned]}
@@ -351,7 +376,6 @@ export default function CleaningEditScreen() {
                           styles.pillText,
                           isAssigned && styles.pillTextAssigned,
                         ]}
-                        numberOfLines={1}
                       >
                         {label}
                       </Text>
@@ -384,6 +408,7 @@ export default function CleaningEditScreen() {
             {activeChore && (
               <Text style={styles.modalTaskLabel}>{activeChore.name}</Text>
             )}
+            <Text style={styles.modalHint}>Select up to two staff, then tap Done.</Text>
 
             <ScrollView
               style={styles.modalScroll}
@@ -394,20 +419,21 @@ export default function CleaningEditScreen() {
                 <View style={styles.chipGrid}>
                   {workingStaffList.map((st) => {
                     const staffId = String(st.id);
-                    const selected =
-                      String(
-                        (cleaningAssignments as any)[String(activeChoreId ?? '')],
-                      ) === staffId;
+                    const selected = draftStaffIds.includes(staffId);
+                    const unavailable = !selected && draftStaffIds.length >= 2;
 
                     return (
                       <TouchableOpacity
                         key={st.id}
-                        onPress={() => handleSelectStaff(staffId)}
+                        onPress={() => toggleStaff(staffId)}
+                        disabled={unavailable}
+                        accessibilityState={{ selected, disabled: unavailable }}
                         activeOpacity={0.85}
                         style={[
                           styles.chip,
                           styles.chipAvailable,
                           selected && styles.chipSel,
+                          unavailable && styles.chipDisabled,
                         ]}
                       >
                         <Text
@@ -431,7 +457,7 @@ export default function CleaningEditScreen() {
               )}
 
               <TouchableOpacity
-                onPress={() => handleSelectStaff(null)}
+                onPress={() => setDraftStaffIds([])}
                 style={{ marginTop: 18 }}
               >
                 <Text style={styles.clearLink}>Clear this task</Text>
@@ -444,7 +470,14 @@ export default function CleaningEditScreen() {
                 style={styles.closeBtn}
                 activeOpacity={0.85}
               >
-                <Text style={styles.closeBtnText}>Close</Text>
+                <Text style={styles.closeBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={saveSelection}
+                style={styles.doneBtn}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.doneBtnText}>Done</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -568,7 +601,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     backgroundColor: '#FFF',
     gap: 6,
-    maxWidth: 190,
+    maxWidth: '100%',
   },
   pillAssigned: {
     borderColor: PINK,
@@ -613,6 +646,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#555',
   },
+  modalHint: {
+    marginTop: 8,
+    fontSize: 13,
+    color: '#555',
+  },
   modalScroll: {
     marginTop: 16,
   },
@@ -642,6 +680,9 @@ const styles = StyleSheet.create({
     borderColor: PINK,
     backgroundColor: '#FFE5F4',
   },
+  chipDisabled: {
+    opacity: 0.4,
+  },
   chipLabel: {
     fontSize: 15,
     color: '#222',
@@ -667,6 +708,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
     flexDirection: 'row',
     justifyContent: 'flex-end',
+    gap: 8,
   },
   closeBtn: {
     borderRadius: 999,
@@ -680,5 +722,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#222',
+  },
+  doneBtn: {
+    borderRadius: 999,
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+    backgroundColor: PINK,
+  },
+  doneBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFF',
   },
 });

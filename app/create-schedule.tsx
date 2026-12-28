@@ -906,6 +906,7 @@ export default function CreateScheduleScreen() {
         date: scheduleDate,
         // 🔥 pass history into fairness engine
         recentSnapshots: recentCleaningSnapshots,
+        chores: baseSchedule.getState().chores,
       });
     } catch (e) {
       console.warn('persistFinish error, continuing anyway:', e);

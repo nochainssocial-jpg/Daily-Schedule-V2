@@ -3,6 +3,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useSchedule, type ID } from '@/hooks/schedule-store';
 import { type Chore } from '@/constants/data';
+import { cleaningStaffIds } from '@/lib/cleaningAssignments';
 
 const MAX_WIDTH = 880;
 
@@ -188,13 +189,14 @@ export default function SchedulePrintable() {
 
         {chores.length ? (
           chores.map((chore) => {
-            const assignedId = cleaningAssignments[String(chore.id)];
-            const st = findStaff(assignedId || null);
+            const names = cleaningStaffIds(cleaningAssignments[String(chore.id)])
+              .map((id) => findStaff(id)?.name)
+              .filter(Boolean);
             return (
               <View key={chore.id} style={styles.row}>
                 <Text style={styles.rowLabel}>{chore.name}</Text>
                 <Text style={styles.rowValue}>
-                  {st ? st.name : 'Not assigned'}
+                  {names.join(' & ') || 'Not assigned'}
                 </Text>
               </View>
             );

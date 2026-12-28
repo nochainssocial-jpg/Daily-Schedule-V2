@@ -28,6 +28,7 @@ export function CleaningPanel({ cleaningRows }: { cleaningRows: any[] }) {
             staffName={row.assigned}
             staffColor={row.staffColor}
             staffTextColor={row.staffTextColor}
+            wrapStaffName
             style={styles.cleaningCard}
           >
             <Text style={styles.cleaningTask} numberOfLines={3}>

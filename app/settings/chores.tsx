@@ -14,6 +14,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '@/lib/supabase';
+import { useSchedule } from '@/hooks/schedule-store';
 import Footer from '@/components/Footer';
 
 const MAX_WIDTH = 880;
@@ -31,6 +32,7 @@ export default function ChoresSettingsScreen() {
   // Add-new state
   const [newName, setNewName] = useState('');
   const [savingNew, setSavingNew] = useState(false);
+  const [addError, setAddError] = useState('');
 
   // Edit-on-pencil state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -47,6 +49,9 @@ export default function ChoresSettingsScreen() {
 
     if (data) {
       setChores(data as ChoreRow[]);
+      useSchedule.setState({
+        chores: (data as ChoreRow[]).map(({ id, name }) => ({ id: String(id), name })),
+      });
     }
     setLoading(false);
   }
@@ -57,20 +62,33 @@ export default function ChoresSettingsScreen() {
 
   async function addChore() {
     const name = newName.trim();
-    if (!name) return;
+    if (!name || savingNew) return;
 
     setSavingNew(true);
-    const { data, error } = await supabase
-      .from('cleaning_chores')
-      .insert({ name })
-      .select()
-      .single();
+    setAddError('');
+    try {
+      // cleaning_chores.id is required and has no database default.
+      const id = `chore_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      const { data, error } = await supabase
+        .from('cleaning_chores')
+        .insert({ id, name })
+        .select()
+        .single();
+      if (error) throw error;
+      if (!data) throw new Error('The new task was not returned.');
 
-    setSavingNew(false);
-
-    if (!error && data) {
       setChores(prev => [...prev, data as ChoreRow]);
+      useSchedule.setState((state) => ({
+        chores: [...state.chores, { id: String(data.id), name: data.name }],
+      }));
       setNewName('');
+    } catch (error) {
+      const message = error && typeof error === 'object' && 'message' in error
+        ? String(error.message)
+        : 'Please try again.';
+      setAddError(`Could not add this cleaning task. ${message}`);
+    } finally {
+      setSavingNew(false);
     }
   }
 
@@ -180,10 +198,10 @@ export default function ChoresSettingsScreen() {
               <TouchableOpacity
                 style={[
                   styles.addButton,
-                  (!newName.trim() || savingNew) && styles.addButtonDisabled,
+                  (!newName.trim() || savingNew || loading) && styles.addButtonDisabled,
                 ]}
                 onPress={addChore}
-                disabled={!newName.trim() || savingNew}
+                disabled={!newName.trim() || savingNew || loading}
                 activeOpacity={0.85}
               >
                 <Text style={styles.addButtonText}>
@@ -194,6 +212,7 @@ export default function ChoresSettingsScreen() {
             <Text style={styles.addHint}>
               Add tasks that should appear in cleaning assignments and reports.
             </Text>
+            {!!addError && <Text style={styles.addError}>{addError}</Text>}
           </View>
 
           {loading ? (
@@ -413,6 +432,11 @@ const styles = StyleSheet.create({
   addHint: {
     fontSize: 12,
     color: '#7a678e',
+  },
+  addError: {
+    marginTop: 6,
+    fontSize: 12,
+    color: '#b91c1c',
   },
 
   listWrap: {

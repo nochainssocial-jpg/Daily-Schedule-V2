@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { supabase } from "@/lib/supabase";
 import { buildFloatingParticipantGroups } from "@/lib/floatingCoverage";
 import { getOutingBySlot, resolveOutingTiming } from "@/lib/outingSlots";
-import { initScheduleForToday, refreshScheduleFromSupabase, useSchedule } from "@/hooks/schedule-store";
+import { initScheduleForToday, refreshCleaningChores, refreshScheduleFromSupabase, useSchedule } from "@/hooks/schedule-store";
+import { cleaningStaffIds } from "@/lib/cleaningAssignments";
 import {
   DEFAULT_CHORES as STATIC_CHORES,
   DEFAULT_CHECKLIST as STATIC_CHECKLIST_ITEMS,
@@ -358,6 +359,7 @@ refreshInFlight = true;
 try {
 await refreshScheduleFromSupabase(HOUSE_ID);
 await Promise.all([
+refreshCleaningChores().catch((error) => console.error("[dashboard] failed to refresh cleaning tasks", error)),
 fetchEventsMeetingsVisits(),
 fetchPropertySupport(),
 fetchStaffFeedback(),
@@ -861,19 +863,17 @@ return (displayChores || [])
 String(a.name).localeCompare(String(b.name), "en-AU"),
 )
 .map((chore: any) => {
-const staffId = cleaningAssignments?.[String(chore.id)];
-const staffPerson = staffId ? staffById.get(String(staffId)) : null;
+const staffIds = cleaningStaffIds(cleaningAssignments?.[String(chore.id)]);
+const staffPerson = staffIds.length ? staffById.get(staffIds[0]) : null;
 const staffColor = staffPerson ? colorForStaff(staffPerson) : STAFF_OTHER_COLOR;
-const assigned = staffId
-? staffPerson?.name || "Assigned"
-: "Not assigned";
+const assigned = staffIds.map((id) => staffById.get(id)?.name || "Assigned").join(" & ") || "Not assigned";
 return {
 id: String(chore.id),
 chore: chore.name || chore.label || String(chore.id),
 assigned,
 staffColor,
 staffTextColor: "#FFFFFF",
-complete: Boolean(staffId),
+complete: staffIds.length > 0,
 };
 });
 }, [displayChores, cleaningAssignments, staffById]);

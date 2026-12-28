@@ -7,6 +7,7 @@ import * as Data from '@/constants/data';
 import type { Staff, Participant } from '@/constants/data';
 import type { ID, ScheduleSnapshot } from './schedule-store';
 import { getSydneyDateKey } from '@/lib/sydneyDate';
+import { cleaningStaffIds } from '@/lib/cleaningAssignments';
 
 type PersistParams = {
   createSchedule: (snapshot: ScheduleSnapshot) => Promise<void> | void;
@@ -173,15 +174,16 @@ export async function persistFinish(params: PersistParams) {
   });
 
   recentSnapshots.forEach(snap => {
-    Object.values(snap.cleaningAssignments || {}).forEach(staffId => {
-      if (!staffId) return;
-      if (!staffChoreHistory[staffId]) staffChoreHistory[staffId] = { count: 0 };
-      staffChoreHistory[staffId].count += 1;
+    Object.values(snap.cleaningAssignments || {}).forEach(assignment => {
+      cleaningStaffIds(assignment).forEach((staffId) => {
+        if (!staffChoreHistory[staffId]) staffChoreHistory[staffId] = { count: 0 };
+        staffChoreHistory[staffId].count += 1;
+      });
     });
   });
 
   const remaining = chores.filter(c => {
-    const already = Object.values(nextCleaning).includes(c.id);
+    const already = cleaningStaffIds(nextCleaning[c.id]).length > 0;
     return !already;
   });
 
@@ -207,6 +209,7 @@ export async function persistFinish(params: PersistParams) {
     });
 
     const chosen = eligible[0];
+    if (!chosen) return;
     nextCleaning[entry.id] = chosen.id as ID;
 
     prevSlot.add(chosen.id as ID);

@@ -7,6 +7,7 @@ type Props = {
   staffName: string;
   staffColor: string;
   staffTextColor: string;
+  wrapStaffName?: boolean;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 };
@@ -19,6 +20,7 @@ export function CompactDashboardTile({
   staffName,
   staffColor,
   staffTextColor,
+  wrapStaffName = false,
   style,
   children,
 }: Props) {
@@ -32,7 +34,7 @@ export function CompactDashboardTile({
       >
         <Text
           style={[styles.compactDashboardStaffName, { color: staffTextColor }]}
-          numberOfLines={1}
+          numberOfLines={wrapStaffName ? undefined : 1}
         >
           {staffName}
         </Text>

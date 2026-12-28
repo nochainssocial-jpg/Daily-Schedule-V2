@@ -41,7 +41,7 @@ export type FloatingAssignments =
   | FloatingRoomAssignment
   | Record<ID, FloatingRoomAssignment>;
 
-export type CleaningAssignments = Record<ID, ID | null>;
+export type CleaningAssignments = Record<ID, ID | ID[] | null>;
 
 // Trainee/shadowing staff ID -> mentor staff ID for the current day.
 // The UI renders this relationship as Mentor > Trainee (IN TRAINING).
@@ -971,6 +971,19 @@ export const useSchedule = create<ScheduleState>((set, get) => ({
       },
     })),
 }));
+
+// Refresh the task list independently so an already-open dashboard can pick up
+// tasks added from Settings on another device.
+export async function refreshCleaningChores(): Promise<void> {
+  const { data, error } = await supabase
+    .from('cleaning_chores')
+    .select('id, name')
+    .order('id', { ascending: true });
+  if (error) throw error;
+  useSchedule.setState({
+    chores: (data || []).map((row) => ({ id: String(row.id), name: row.name })),
+  });
+}
 
 // ----------------------------------------------------------------------------------
 // Derived selectors

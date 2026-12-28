@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_LOCATION_ID } from '@/constants/location';
+import { cleaningStaffIds } from '@/lib/cleaningAssignments';
 
 export const HOUSE_ID = DEFAULT_LOCATION_ID;
 export const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] as const;
@@ -397,10 +398,10 @@ export async function loadCleaningAssignmentsReport(weekOffset: number): Promise
 
     const cleaningAssignments = safeObject(snapshot.cleaningAssignments);
     Object.entries(cleaningAssignments).forEach(([choreId, staffIdRaw]) => {
-      if (!staffIdRaw) return;
-      const staffId = String(staffIdRaw);
-      const row = ensureRow(rows, staffId, staffById[staffId]);
-      addCellValue(row, dayLabel, choreLabels[String(choreId)] || `Chore ${choreId}`);
+      cleaningStaffIds(staffIdRaw).forEach((staffId) => {
+        const row = ensureRow(rows, staffId, staffById[staffId]);
+        addCellValue(row, dayLabel, choreLabels[String(choreId)] || `Chore ${choreId}`);
+      });
     });
   });
 
